@@ -14,6 +14,20 @@
         });
     });
 
+    // Analytics filters apply as soon as they change. Editing a date switches to a custom
+    // range, and changing a country/region clears the narrower filters below it.
+    document.querySelectorAll('form[data-autosubmit]').forEach((filters) => {
+        filters.addEventListener('change', (event) => {
+            const target = event.target;
+            if (target.type === 'date') filters.querySelector('[data-range]').value = 'custom';
+            (target.dataset.resets ?? '').split(',').filter(Boolean).forEach((name) => {
+                const field = filters.elements[name];
+                if (field) field.value = '';
+            });
+            filters.requestSubmit();
+        });
+    });
+
     // Confirmation for destructive forms: <form data-confirm="…">
     document.querySelectorAll('form[data-confirm]').forEach((form) => {
         form.addEventListener('submit', (event) => {

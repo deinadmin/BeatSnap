@@ -20,7 +20,7 @@ try {
     $release = release_latest();
     if ($release && release_local_path($release) && !empty($release['ed_signature']) && $release['build'] !== '') {
         $extension = strtolower(pathinfo((string) $release['file_name'], PATHINFO_EXTENSION));
-        $url = base_url() . '/downloads/' . config('site_name') . '-' . rawurlencode((string) $release['version']) . '.' . $extension;
+        $url = base_url() . '/downloads/' . config('site_name') . '-' . rawurlencode((string) $release['version']) . '.' . $extension . '?src=sparkle';
         $notes = render_notes((string) $release['notes']);
         $item = sprintf(
             '<item><title>Version %s</title><pubDate>%s</pubDate><sparkle:version>%s</sparkle:version>'

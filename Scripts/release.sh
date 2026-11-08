@@ -9,6 +9,7 @@
 #   ./Scripts/release.sh 1.2.0 --cv                also make 1.2.0 the app's default version (Scripts/build-app.sh)
 #   ./Scripts/release.sh 1.2.0 --skip-build        upload the existing build/BeatSnap.dmg
 #   ./Scripts/release.sh 1.2.0 --dmg other.dmg     upload a specific DMG (implies --skip-build)
+#   ./Scripts/release.sh 1.2.0 --unsigned          no Developer ID/notarization (ad-hoc signed; users must approve first launch)
 #   ./Scripts/release.sh 1.2.0 --min-os 26.0 --no-open
 #
 # Needs BEATSNAP_SITE_URL and BEATSNAP_API_TOKEN (Admin → Account → API Tokens) in
@@ -22,7 +23,7 @@ ENV_FILE="${BEATSNAP_WEB_ENV:-$ROOT/Scripts/web.env}"
 
 say() { printf "\033[1m==>\033[0m %s\n" "$1"; }
 die() { printf "\033[31merror:\033[0m %s\n" "$1" >&2; exit 1; }
-usage() { sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 VERSION=""
 BUILD_NUMBER=""
@@ -32,6 +33,7 @@ MIN_OS="26.0"
 SKIP_BUILD=0
 OPEN_EDITOR=1
 DMG=""
+UNSIGNED="${BEATSNAP_UNSIGNED:-0}"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -41,6 +43,7 @@ while [ "$#" -gt 0 ]; do
     --dmg) DMG="${2:?--dmg needs a path}"; SKIP_BUILD=1; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
     --cv) CHANGE_VERSION=1; shift ;;
+    --unsigned) UNSIGNED=1; shift ;;
     --no-open) OPEN_EDITOR=0; shift ;;
     -h|--help) usage ;;
     -*) echo "Unknown option: $1" >&2; usage ;;
@@ -108,7 +111,7 @@ fi
 
 if [ "$SKIP_BUILD" = 0 ]; then
   say "Building BeatSnap $VERSION ($BUILD_NUMBER)"
-  BEATSNAP_VERSION="$VERSION" BEATSNAP_BUILD="$BUILD_NUMBER" BEATSNAP_APP_PATH="$APP" BEATSNAP_DMG_PATH="$DMG" "$ROOT/Scripts/build-app.sh" --dmg --notarize
+  BEATSNAP_VERSION="$VERSION" BEATSNAP_BUILD="$BUILD_NUMBER" BEATSNAP_APP_PATH="$APP" BEATSNAP_DMG_PATH="$DMG" "$ROOT/Scripts/build-app.sh" --dmg $([ "$UNSIGNED" = 1 ] || echo --notarize)
   BUILT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
   [ "$BUILT" = "$VERSION" ] || die "The built app reports version $BUILT, expected $VERSION."
 elif [ -f "$APP/Contents/Info.plist" ] && [[ "$DMG" == "$(dirname "$APP")/"* ]]; then
@@ -118,8 +121,13 @@ fi
 [ -f "$DMG" ] || die "DMG not found: $DMG"
 
 # Existing DMGs must pass the same distribution checks before any upload.
-xcrun stapler validate "$DMG"
-spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+if [ "$UNSIGNED" = 1 ]; then
+  printf "\033[33mwarning:\033[0m unsigned release: not notarized. Gatekeeper will block the first launch of a downloaded copy;\n         Sparkle updates still install because they are verified by the EdDSA signature.\n"
+  hdiutil verify -quiet "$DMG"
+else
+  xcrun stapler validate "$DMG"
+  spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+fi
 
 # ---------------------------------------------------------------- upload
 

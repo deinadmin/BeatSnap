@@ -71,10 +71,15 @@ if (!$release || !release_is_downloadable($release)) {
     not_found(isset($_GET['version']) ? 'That version isn’t available.' : 'BeatSnap isn’t available to download yet.');
 }
 
-$count = function () use ($release, $countable): void {
+// Sparkle fetches /downloads/…dmg?src=sparkle (see appcast.php); its user agent is the fallback
+// for feeds cached before that marker existed.
+$source = (($_GET['src'] ?? '') === 'sparkle' || stripos((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 'Sparkle') !== false)
+    ? 'update' : 'web';
+
+$count = function () use ($release, $countable, $source): void {
     if ($countable) {
         try {
-            release_count_download((int) $release['id']);
+            release_count_download((int) $release['id'], $source);
         } catch (Throwable $error) {
             error_log('BeatSnap download count: ' . $error->getMessage());
         }

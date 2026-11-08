@@ -8,6 +8,7 @@ function admin_header(string $title, ?array $admin = null, string $active = ''):
     $site = config('site_name');
     $nav = [
         'releases' => ['index.php', 'Releases'],
+        'analytics' => ['analytics.php', 'Analytics'],
         'account'  => ['account.php', 'Account'],
     ];
     ?>

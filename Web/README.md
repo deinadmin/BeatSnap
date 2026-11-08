@@ -9,7 +9,8 @@ build step, no Composer — upload the folder to any PHP host.
 - `api/latest.php` — JSON metadata for the live version (for in-app update checks).
 - `appcast.php` — Sparkle update feed (newest published release that has an EdDSA signature).
   The DMG is served to Sparkle at `/downloads/BeatSnap-<version>.dmg`.
-- `admin/` — releases dashboard, upload/edit/publish/delete, password change.
+- `admin/` — releases dashboard, upload/edit/publish/delete, password change, and
+  `analytics.php` (downloads over time, by country/region/city, version and source).
 
 ## Requirements
 
@@ -40,6 +41,18 @@ is assumed; see below for nginx.
     `storage/releases/` over SFTP and pick it from the list.
   - **Link** — an external URL (e.g. a CDN or GitHub release); `download.php` redirects to it.
 - Downloads are counted per release (resumed partial downloads aren't double counted).
+  Sparkle fetches `/downloads/BeatSnap-<version>.dmg?src=sparkle`, so auto-updates are counted
+  separately from website downloads (`update_downloads`). Counts from before this split
+  are treated as website downloads.
+
+## Analytics
+
+Every full download is also stored as a row in `download_events` (time, version, source,
+country/region/city). IP addresses are never stored. Location comes from headers your CDN or
+host adds; without one, downloads show as "Unknown". Recognised sources: Cloudflare
+(`CF-IPCountry`, and with *Add visitor location headers* `cf-ipcity`/`cf-region`), CloudFront,
+Vercel, App Engine, or any proxy setting `X-Country-Code`; Apache `mod_maxminddb`/`mod_geoip`
+variables also work. The database migrates itself on first request after deploying.
 
 ## Screenshots
 

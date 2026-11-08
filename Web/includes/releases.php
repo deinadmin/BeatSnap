@@ -137,9 +137,19 @@ function release_delete(int $id, bool $deleteFile): void
     }
 }
 
-function release_count_download(int $id): void
+/** @param 'web'|'update' $source "update" is a Sparkle auto-update fetching the build. */
+function release_count_download(int $id, string $source = 'web'): void
 {
-    db()->prepare('UPDATE releases SET downloads = downloads + 1 WHERE id = ?')->execute([$id]);
+    $source = $source === 'update' ? 'update' : 'web';
+    $pdo = db();
+    $pdo->prepare('UPDATE releases SET downloads = downloads + 1, update_downloads = update_downloads + ? WHERE id = ?')
+        ->execute([$source === 'update' ? 1 : 0, $id]);
+
+    $version = $pdo->prepare('SELECT version FROM releases WHERE id = ?');
+    $version->execute([$id]);
+    $geo = request_location();
+    $pdo->prepare('INSERT INTO download_events (release_id, version, source, country, region, city, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$id, (string) $version->fetchColumn(), $source, $geo['country'], $geo['region'], $geo['city'], now()]);
 }
 
 function file_is_referenced(string $fileName, ?int $exceptId = null): bool

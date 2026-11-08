@@ -37,6 +37,23 @@ Standalone `create-dmg.sh` preserves the app signature; use the notarized build 
 Temporary volumes are detached on completion or failure. An existing DMG is replaced
 only after the new image and its bundled app pass verification.
 
+## Unsigned releases (no Apple Developer certificate)
+
+```bash
+./Scripts/release.sh 1.2.0 --unsigned     # or BEATSNAP_UNSIGNED=1
+```
+
+Builds with the ad-hoc signature, skips notarization/stapling/Gatekeeper checks, and uploads
+the draft as usual, including the Sparkle EdDSA signature. Automatic updates keep working
+because Sparkle trusts the EdDSA key (`SUPublicEDKey`), not Apple's certificate, and
+downloads made by Sparkle are not quarantined. Keep your Sparkle key: losing it would
+strand existing installs.
+
+The first install from the website is the catch: macOS blocks a quarantined, unnotarized
+app. Users must open it once, then go to System Settings → Privacy & Security → "Open
+Anyway" (or run `xattr -dr com.apple.quarantine /Applications/BeatSnap.app`). Say so on
+the download page.
+
 ## Signed and notarized releases
 
 `release.sh` now requires Developer ID signing and Apple notarization before uploading

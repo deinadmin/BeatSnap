@@ -8,6 +8,7 @@ $admin = require_admin();
 $releases = releases_all();
 $latest = release_latest();
 $totalDownloads = array_sum(array_map(fn ($r) => (int) $r['downloads'], $releases));
+$totalUpdates = array_sum(array_map(fn ($r) => (int) $r['update_downloads'], $releases));
 $published = count(array_filter($releases, fn ($r) => (bool) $r['is_published']));
 $latestUrl = base_url() . '/download.php';
 
@@ -30,7 +31,7 @@ admin_header('Releases', $admin, 'releases');
     <div class="stat">
         <span class="stat__label">Downloads</span>
         <span class="stat__value"><?= number_format($totalDownloads) ?></span>
-        <span class="stat__detail">Across all versions</span>
+        <span class="stat__detail"><?= number_format($totalDownloads - $totalUpdates) ?> website · <?= number_format($totalUpdates) ?> auto-update · <a href="analytics.php">Analytics</a></span>
     </div>
     <div class="stat">
         <span class="stat__label">Releases</span>
@@ -74,7 +75,8 @@ admin_header('Releases', $admin, 'releases');
                     <div class="row__meta">
                         <span><?= e(format_date($release['released_at'])) ?></span>
                         <span><?= e($source) ?></span>
-                        <span><?= number_format((int) $release['downloads']) ?> <?= (int) $release['downloads'] === 1 ? 'download' : 'downloads' ?></span>
+                        <span><?= number_format((int) $release['downloads'] - (int) $release['update_downloads']) ?> <?= (int) $release['downloads'] - (int) $release['update_downloads'] === 1 ? 'download' : 'downloads' ?></span>
+                        <?php if ((int) $release['update_downloads'] > 0): ?><span><?= number_format((int) $release['update_downloads']) ?> via update</span><?php endif; ?>
                     </div>
                 </div>
                 <div class="row__actions">

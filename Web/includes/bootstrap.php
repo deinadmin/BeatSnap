@@ -18,4 +18,5 @@ date_default_timezone_set((string) $GLOBALS['beatsnap_config']['timezone']);
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/db.php';
 require __DIR__ . '/releases.php';
+require __DIR__ . '/analytics.php';
 require __DIR__ . '/auth.php';

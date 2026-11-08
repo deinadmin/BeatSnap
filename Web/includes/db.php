@@ -82,6 +82,29 @@ function migrate(PDO $pdo): void
         $pdo->exec('ALTER TABLE releases ADD COLUMN ed_signature TEXT');
         $pdo->exec('PRAGMA user_version = 3');
     }
+
+    if ($version < 4) {
+        // `downloads` stays the total of every full file download; `update_downloads` is the
+        // part of it that Sparkle fetched. Older counts predate the split and count as website.
+        // download_events has no foreign key on purpose, so analytics outlive deleted releases.
+        // No IP address is stored: only the coarse location the CDN/host reports.
+        $pdo->exec(<<<'SQL'
+            ALTER TABLE releases ADD COLUMN update_downloads INTEGER NOT NULL DEFAULT 0;
+            CREATE TABLE IF NOT EXISTS download_events (
+                id          INTEGER PRIMARY KEY,
+                release_id  INTEGER,
+                version     TEXT NOT NULL,
+                source      TEXT NOT NULL DEFAULT 'web',
+                country     TEXT,
+                region      TEXT,
+                city        TEXT,
+                occurred_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS download_events_time ON download_events (occurred_at);
+            CREATE INDEX IF NOT EXISTS download_events_country ON download_events (country, occurred_at);
+            PRAGMA user_version = 4;
+            SQL);
+    }
 }
 
 function now(): string

@@ -157,29 +157,13 @@ struct BeatLabelEditor: View {
                 modePicker
             }
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
-                ForEach(BeatKey.tonics, id: \.self) { candidate in
-                    Button {
-                        withAnimation(.easeOut(duration: 0.1)) { tonic = candidate }
-                    } label: {
-                        Text(candidate)
-                            .font(.system(size: 11.5, weight: tonic == candidate ? .bold : .medium))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 27)
-                            .animation(.snappy(duration: 0.3), value: tonic)
-                            .foregroundStyle(tonic == candidate ? Color.white : Design.keyTint)
-                            .background(
-                                tonic == candidate ? Design.keyTint : Design.keyTint.opacity(0.11),
-                                in: RoundedRectangle(cornerRadius: 7)
-                            )
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 7)
-                                    .strokeBorder(Design.keyTint.opacity(tonic == candidate ? 0 : 0.18))
-                            }
+            GlassEffectContainer(spacing: 5) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
+                    ForEach(BeatKey.tonics, id: \.self) { candidate in
+                        KeyButton(title: candidate, isSelected: tonic == candidate) {
+                            withAnimation(.snappy(duration: 0.25)) { tonic = candidate }
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Key \(candidate)")
-                    .accessibilityAddTraits(tonic == candidate ? .isSelected : [])
                 }
             }
         }
@@ -196,12 +180,12 @@ struct BeatLabelEditor: View {
         } label: {
             HStack(spacing: 3) {
                 Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 9.5, weight: .semibold))
                 Text(target.displayName)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .semibold))
                     .contentTransition(.numericText())
             }
-            .foregroundStyle(Design.keyTint)
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, 2)
         }
         .buttonStyle(.glass)
@@ -347,6 +331,44 @@ private struct ValueButton: View {
     }
 }
 
+/// Glass key button with an explicit hover highlight: brighter on dark, darker on light.
+private struct KeyButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
+                .frame(maxWidth: .infinity)
+                .frame(height: 27)
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .contentShape(.rect(cornerRadius: 8))
+                .glassEffect(
+                    isSelected
+                        ? .regular.tint(Design.keyTint).interactive()
+                        : .regular.interactive(),
+                    in: .rect(cornerRadius: 8)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(isSelected ? Color.white : Color.primary)
+                        .opacity(hovering ? (isSelected ? 0.16 : 0.1) : 0)
+                        .allowsHitTesting(false)
+                }
+                .contentShape(.rect(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel("Key \(title)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 private struct RatioButton: View {
     let title: String
     var isEnabled = true
@@ -375,32 +397,35 @@ private struct ModeSwitch: View {
     @Namespace private var thumb
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(BeatKey.Mode.allCases) { option in
-                Button {
-                    withAnimation(.snappy(duration: 0.28)) { mode = option }
-                } label: {
-                    Text(option.label)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(mode == option ? Color.white : Design.keyTint)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 24)
-                        .background {
-                            if mode == option {
-                                Capsule()
-                                    .fill(Design.keyTint)
-                                    .matchedGeometryEffect(id: "thumb", in: thumb)
+        GlassEffectContainer(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(BeatKey.Mode.allCases) { option in
+                    Button {
+                        withAnimation(.snappy(duration: 0.28)) { mode = option }
+                    } label: {
+                        Text(option.label)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(mode == option ? Color.white : Color.primary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 24)
+                            .contentShape(.capsule)
+                            .background {
+                                if mode == option {
+                                    Capsule()
+                                        .fill(.clear)
+                                        .glassEffect(.regular.tint(Design.keyTint).interactive(), in: .capsule)
+                                        .matchedGeometryEffect(id: "thumb", in: thumb)
+                                }
                             }
-                        }
-                        .contentShape(.capsule)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(mode == option ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(mode == option ? .isSelected : [])
             }
+            .padding(2)
+            .glassEffect(.regular, in: .capsule)
         }
-        .padding(2)
-        .background(Design.keyTint.opacity(0.11), in: .capsule)
-        .overlay { Capsule().strokeBorder(Design.keyTint.opacity(0.18)) }
         .frame(width: 142)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mode")
