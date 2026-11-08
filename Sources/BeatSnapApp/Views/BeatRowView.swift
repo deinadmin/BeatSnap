@@ -38,6 +38,9 @@ struct BeatRowView: View {
 
                 if isHovering {
                     HStack(spacing: 2) {
+                        RowIconButton(systemName: "paperplane", help: "Send Key to AutoTune") {
+                            sendKeyToAutoTune()
+                        }
                         RowIconButton(systemName: "slider.horizontal.3", help: "Edit BPM and key") {
                             openEditor(.all)
                         }
@@ -79,6 +82,8 @@ struct BeatRowView: View {
         .contextMenu {
             Button("Edit BPM & Key") { openEditor(.all) }
             Button("Rename") { presentRenameAlert() }
+            Button("Send Key to AutoTune") { sendKeyToAutoTune() }
+                .disabled(BeatKey(displayName: beat.key) == nil)
             Divider()
             Button("Show in Finder") { library.revealInFinder(beat) }
             Button("Delete", role: .destructive) { confirmingDelete = true }
@@ -136,6 +141,17 @@ struct BeatRowView: View {
             field.currentEditor()?.selectedRange = NSRange(
                 location: 0, length: (field.stringValue as NSString).length
             )
+        }
+    }
+
+    private func sendKeyToAutoTune() {
+        guard let key = BeatKey(displayName: beat.key) else { return }
+        do {
+            try AutoTuneLink.send(key, bpm: beat.bpm)
+            library.toasts.show(.info, title: "Sent \(key.displayName) to AutoTune",
+                                message: "Instances with Auto-Key Listen on will switch to this key.")
+        } catch {
+            library.toasts.report(error, title: "Could not send key to AutoTune")
         }
     }
 
@@ -288,7 +304,7 @@ private struct DragPreview: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 2) {
-                    ForEach(["slider.horizontal.3", "folder", "trash"], id: \.self) { symbol in
+                    ForEach(["paperplane", "slider.horizontal.3", "folder", "trash"], id: \.self) { symbol in
                         Image(systemName: symbol)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
