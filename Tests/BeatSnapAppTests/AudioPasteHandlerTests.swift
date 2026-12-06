@@ -56,7 +56,7 @@ struct AudioPasteHandlerTests {
         }
     }
 
-    @Test func pastedAudioIsCopiedAnalyzedAndSupportsTagAndDeleteToasts() async throws {
+    @Test func pastedAudioIsCopiedAnalyzedAndSupportsTagAndTrashToasts() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let destination = directory.appendingPathComponent("beats")
@@ -102,12 +102,12 @@ struct AudioPasteHandlerTests {
         #expect(library.toasts.items.last?.title == "Tags updated")
         let updated = try #require(library.beats.first)
         #expect(updated.fileName.contains("[123BPM Cmaj]"))
-        library.delete(updated)
+        library.moveToTrash(updated)
         while library.beats.contains(where: { $0.id == updated.id }) {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(library.toasts.items.last?.kind == .info)
-        #expect(library.toasts.items.last?.title == "Beat deleted")
+        #expect(library.toasts.items.last?.title == "Beat moved to Trash")
         #expect(!FileManager.default.fileExists(atPath: updated.filePath))
         #expect(FileManager.default.fileExists(atPath: source.path))
     }

@@ -21,6 +21,13 @@ struct RootView: View {
         license.isLicensed && activeCard != .activation && activeCard != .welcome
     }
 
+    /// Waits its turn behind the info and activation cards.
+    private var visibleOffer: ClipboardOffer? {
+        libraryVisible && activeCard == nil ? library.clipboardOffer : nil
+    }
+
+    private var isCovered: Bool { activeCard != nil || visibleOffer != nil }
+
     var body: some View {
         ZStack {
             // Do not mount hidden native controls and glass surfaces behind activation.
@@ -32,9 +39,10 @@ struct RootView: View {
                     Divider().opacity(0.6)
                     content
                 }
-                .disabled(activeCard != nil)
-                .allowsHitTesting(activeCard == nil)
-                .accessibilityHidden(activeCard != nil)
+                .disabled(isCovered)
+                .allowsHitTesting(!isCovered)
+                .accessibilityHidden(isCovered)
+                .blur(radius: isCovered ? Design.modalBlur : 0)
                 .transition(.opacity)
             }
 
@@ -47,17 +55,33 @@ struct RootView: View {
                          onActivated: finishActivation) {
                     cardScreen = nil
                 }
+                .transition(ModalTransition.overlay)
+                .zIndex(1)
+            }
+
+            if let offer = visibleOffer {
+                ClipboardOfferDialog(
+                    offer: offer,
+                    onAccept: { Task { await library.acceptClipboardOffer() } },
+                    onDismiss: { library.dismissClipboardOffer() }
+                )
+                .transition(ModalTransition.overlay)
+                .zIndex(2)
             }
 
             // Above the info card: a drag is in progress, so its feedback wins.
             if libraryVisible && activeCard == nil && library.isDropTargeted {
                 DropOverlay()
                     .transition(.opacity)
+                    .zIndex(3)
             }
         }
         .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.5), value: libraryVisible)
         .animation(.easeOut(duration: 0.14), value: library.isDropTargeted)
-        .animation(.easeOut(duration: 0.16), value: activeCard == nil)
+        .animation(activeCard == nil ? ModalTransition.closing : ModalTransition.opening,
+                   value: activeCard == nil)
+        .animation(visibleOffer == nil ? ModalTransition.closing : ModalTransition.opening,
+                   value: visibleOffer?.id)
         .frame(minWidth: 380, minHeight: 700)
         .overlay(alignment: .bottom) {
             ToastStack(center: library.toasts).padding(8)
@@ -65,14 +89,18 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .beatSnapPanelShown)) { _ in
             // Let the panel settle before taking first responder.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                urlFieldFocused = libraryVisible && activeCard == nil
+                urlFieldFocused = libraryVisible && !isCovered
             }
         }
         .onChange(of: license.isLicensed, initial: true) { _, licensed in
             if !licensed { cardScreen = .activation }
         }
         .onChange(of: activeCard) { _, screen in
-            urlFieldFocused = license.isLicensed && screen == nil
+            urlFieldFocused = license.isLicensed && screen == nil && visibleOffer == nil
+        }
+        // Return and Escape belong to the dialog while it is up.
+        .onChange(of: visibleOffer?.id) { _, id in
+            urlFieldFocused = libraryVisible && activeCard == nil && id == nil
         }
         .alert(
             "Are you sure?",

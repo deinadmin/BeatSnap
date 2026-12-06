@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Shared colours, metrics and small building blocks for the BeatSnap UI.
@@ -20,8 +21,28 @@ enum Design {
     /// window top, so a 52pt band centres header content on the same line.
     static let titlebarBand: CGFloat = 52
 
+    /// Behind a modal over the library: darkened, and soft enough that the list stays
+    /// recognisable. A system material would wash it out completely.
+    /// Light mode needs far less black than dark mode to read as dimmed.
+    static let modalScrim = Color(nsColor: NSColor(name: nil) { appearance in
+        let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return NSColor.black.withAlphaComponent(isDark ? 0.22 : 0.09)
+    })
+    static let modalBlur: CGFloat = 1.8
+    /// How much of the window colour backs a modal card's glass.
+    static let modalCardOpacity = 0.7
+
     static let bpmTint = Color(red: 0.04, green: 0.52, blue: 1.0)
     static let keyTint = Color(red: 0.60, green: 0.30, blue: 0.95)
+}
+
+extension View {
+    /// The surface of a modal card: glass, backed so that little shows through it.
+    func modalCardSurface(cornerRadius: CGFloat) -> some View {
+        background(Color(nsColor: .windowBackgroundColor).opacity(Design.modalCardOpacity),
+                   in: .rect(cornerRadius: cornerRadius))
+            .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+    }
 }
 
 /// A small tinted capsule, used for BPM and key.

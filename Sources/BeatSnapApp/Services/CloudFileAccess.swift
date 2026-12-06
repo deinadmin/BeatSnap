@@ -60,19 +60,24 @@ enum CloudFileAccess {
         }
     }
 
-    /// Coordinate deletion with the cloud provider without reading/downloading the audio.
-    static func delete(_ url: URL) async throws {
+    /// Move to the Trash, coordinated with the cloud provider without reading/downloading the
+    /// audio. There is deliberately no permanent-delete fallback: where the Trash is unavailable
+    /// this throws and the file stays put. Returns the item's location in the Trash.
+    @discardableResult
+    static func trash(_ url: URL) async throws -> URL? {
         try await Task.detached(priority: .userInitiated) {
             let coordinator = NSFileCoordinator(filePresenter: nil)
             var coordinationError: NSError?
-            var deletionError: Error?
+            var trashError: Error?
+            var trashedURL: NSURL?
             coordinator.coordinate(writingItemAt: url, options: .forDeleting,
                                    error: &coordinationError) { itemURL in
-                do { try FileManager.default.removeItem(at: itemURL) }
-                catch { deletionError = error }
+                do { try FileManager.default.trashItem(at: itemURL, resultingItemURL: &trashedURL) }
+                catch { trashError = error }
             }
             if let coordinationError { throw coordinationError }
-            if let deletionError { throw deletionError }
+            if let trashError { throw trashError }
+            return trashedURL as URL?
         }.value
     }
 }

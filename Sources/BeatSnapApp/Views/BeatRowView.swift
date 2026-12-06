@@ -47,7 +47,7 @@ struct BeatRowView: View {
                         RowIconButton(systemName: "folder", help: "Show in Finder") {
                             library.revealInFinder(beat)
                         }
-                        RowIconButton(systemName: "trash", help: "Delete", role: .destructive) {
+                        RowIconButton(systemName: "trash", help: "Move to Trash", role: .destructive) {
                             confirmingDelete = true
                         }
                     }
@@ -80,23 +80,33 @@ struct BeatRowView: View {
             withAnimation(.easeOut(duration: 0.12)) { isHovering = hovering }
         }
         .contextMenu {
-            Button("Edit BPM & Key") { openEditor(.all) }
-            Button("Rename") { presentRenameAlert() }
-            Button("Send Key to AutoTune") { sendKeyToAutoTune() }
-                .disabled(BeatKey(displayName: beat.key) == nil)
-            Divider()
-            Button("Show in Finder") { library.revealInFinder(beat) }
-            Button("Delete", role: .destructive) { confirmingDelete = true }
+            // macOS menus show only the title unless the label style explicitly asks for the icon.
+            Group {
+                Button(preview.isPlaying(beat) ? "Pause" : "Play",
+                       systemImage: preview.isPlaying(beat) ? "pause.fill" : "play.fill") {
+                    preview.toggle(beat, library: library)
+                }
+                // Same availability as the row's preview tile: toggling a pending beat would cancel it.
+                .disabled(state.isBusy || download?.isDownloading == true)
+                Button("Rename", systemImage: "pencil") { presentRenameAlert() }
+                Button("Edit BPM & Key", systemImage: "slider.horizontal.3") { openEditor(.all) }
+                Button("Send Key to AutoTune", systemImage: "paperplane") { sendKeyToAutoTune() }
+                    .disabled(BeatKey(displayName: beat.key) == nil)
+                Divider()
+                Button("Show in Finder", systemImage: "folder") { library.revealInFinder(beat) }
+                Button("Move to Trash", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+            }
+            .labelStyle(.titleAndIcon)
         }
-        .alert("Are you sure?", isPresented: $confirmingDelete) {
+        .alert("Move to Trash?", isPresented: $confirmingDelete) {
             Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) {
+            Button("Move to Trash", role: .destructive) {
                 preview.stopIfPlaying(beat)
                 library.downloads.cancel(beat)
-                library.delete(beat)
+                library.moveToTrash(beat)
             }
         } message: {
-            Text("This beat will be permanently removed from your library.")
+            Text("“\(beat.title)” will be removed from your library and its file moved to the Trash.")
         }
         .popover(item: $editorScope, arrowEdge: .trailing) { scope in
             BeatLabelEditor(beat: beat, scope: scope)

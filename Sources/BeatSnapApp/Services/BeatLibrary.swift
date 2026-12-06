@@ -26,6 +26,13 @@ final class BeatLibrary {
 
     /// URL waiting on a "this video is long" confirmation.
     var pendingLongVideo: (url: String, info: VideoInfo)?
+    /// A clipboard link waiting on "Download & Analyze?".
+    private(set) var clipboardOffer: ClipboardOffer?
+    @ObservationIgnored var lookUpVideo: (String) async throws -> VideoInfo = YouTubeDownloader.fetchInfo
+    @ObservationIgnored private var offerLookup: Task<VideoInfo?, Never>?
+    /// The clipboard contents last considered, so one copy is only ever offered once.
+    @ObservationIgnored private var offeredChangeCount: Int?
+    static let longVideoSeconds = 600
     /// Text currently in the URL field.
     var urlText: String = ""
     var isCheckingLink = false
@@ -137,13 +144,32 @@ final class BeatLibrary {
     /// check and the "longer than 10 minutes" question all belong to the moment the user hits
     /// Download, not to whenever the item reaches the front of the queue.
     func submitCurrentURL() async {
-        guard canUseLibrary() else { return }
         let link = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !link.isEmpty, !isCheckingLink else { return }
 
         isCheckingLink = true
         defer { isCheckingLink = false }
-        guard await waitForTrialCapacity(includeQueue: true) else { return }
+        if await submit(link: link) == .queued { urlText = "" }
+    }
+
+    enum LinkSubmission: Equatable {
+        /// In the download queue.
+        case queued
+        /// Waiting on the "longer than 10 minutes" question in the panel.
+        case needsConfirmation
+        /// Not added; any reason has been reported as a toast.
+        case rejected
+    }
+
+    /// Check a link and queue it. Shared by the URL field, the clipboard offer and
+    /// `beatsnap://add` links, which arrive from outside without touching the field.
+    ///
+    /// `known` skips a second metadata lookup; `longVideoConfirmed` is for a caller that has
+    /// already shown the user the length.
+    func submit(link: String, known: VideoInfo? = nil,
+                longVideoConfirmed: Bool = false) async -> LinkSubmission {
+        guard canUseLibrary() else { return .rejected }
+        guard await waitForTrialCapacity(includeQueue: true) else { return .rejected }
 
         do {
             let source = try DownloadLink(link)
@@ -153,27 +179,96 @@ final class BeatLibrary {
                     return false
                 }) {
                     toasts.show(.error, title: "Already queued", message: "That link is already in the download queue.")
-                    return
+                    return .rejected
                 }
-                urlText = ""
-                enqueue(QueueItem(title: source.title, source: .remote(source)))
-                return
+                return enqueue(QueueItem(title: source.title, source: .remote(source))) ? .queued : .rejected
             }
-            let info = try await YouTubeDownloader.fetchInfo(url: link)
-            guard canUseLibrary() else { return }
+            let info: VideoInfo
+            if let known { info = known } else { info = try await lookUpVideo(link) }
+            guard canUseLibrary() else { return .rejected }
             if let duplicate = duplicateMessage(videoID: info.id) {
                 toasts.show(.error, title: "Already added", message: duplicate)
-                return
+                return .rejected
             }
             // Long videos are usually full mixes, not beats — confirm first.
-            if info.durationSec > 600 {
+            if info.durationSec > Self.longVideoSeconds, !longVideoConfirmed {
                 pendingLongVideo = (link, info)
-                return
+                return .needsConfirmation
             }
-            urlText = ""
-            enqueue(QueueItem(title: info.title, source: .youtube(url: link, info: info)))
+            return enqueue(QueueItem(title: info.title, source: .youtube(url: link, info: info)))
+                ? .queued : .rejected
         } catch {
             toasts.report(error, title: "Could not add the link")
+            return .rejected
+        }
+    }
+
+    // MARK: - Clipboard offer
+
+    /// Called whenever the panel is summoned. `changeCount` is the pasteboard's, so a link
+    /// that was answered stays answered until something is copied again.
+    func offerClipboardLink(_ text: String?, changeCount: Int) {
+        guard canUseLibrary(), changeCount != offeredChangeCount else { return }
+        offeredChangeCount = changeCount
+        dismissClipboardOffer()
+        guard pendingLongVideo == nil, let text, let offer = ClipboardOffer(text: text),
+              !isAlreadyAdded(offer) else { return }
+        clipboardOffer = offer
+
+        let id = offer.id
+        switch offer.link.kind {
+        case .youtube:
+            let lookUp = lookUpVideo
+            let lookup = Task { try? await lookUp(offer.text) }
+            offerLookup = lookup
+            Task { [weak self] in
+                let info = await lookup.value
+                self?.updateOffer(id) { $0.title = info?.title; $0.video = info }
+            }
+        case .googleDrive(let fileID):
+            Task { [weak self] in
+                let title = await DriveTitle.fetch(id: fileID, link: offer.link)
+                self?.updateOffer(id) { $0.title = title }
+            }
+        case .direct, .dropbox:
+            break
+        }
+    }
+
+    func dismissClipboardOffer() {
+        clipboardOffer = nil
+        offerLookup?.cancel()
+        offerLookup = nil
+    }
+
+    /// Queue the offered link. The URL field is left alone.
+    func acceptClipboardOffer() async {
+        guard let offer = clipboardOffer else { return }
+        let lookup = offerLookup
+        clipboardOffer = nil
+        offerLookup = nil
+
+        isCheckingLink = true
+        defer { isCheckingLink = false }
+        // Accepted before the title arrived: wait for the lookup already under way. The
+        // length wasn't on screen then, so a long video still gets its own question.
+        var info = offer.video
+        if info == nil { info = await lookup?.value }
+        _ = await submit(link: offer.text, known: info, longVideoConfirmed: offer.video != nil)
+    }
+
+    private func updateOffer(_ id: ClipboardOffer.ID, _ change: (inout ClipboardOffer) -> Void) {
+        guard var offer = clipboardOffer, offer.id == id else { return }
+        change(&offer)
+        offer.isLoadingTitle = false
+        clipboardOffer = offer
+    }
+
+    private func isAlreadyAdded(_ offer: ClipboardOffer) -> Bool {
+        if let id = YouTubeDownloader.youtubeID(from: offer.text), isKnown(videoID: id) { return true }
+        return queue.contains {
+            if case .remote(let queued) = $0.source { return queued.downloadURL == offer.link.downloadURL }
+            return false
         }
     }
 
@@ -280,6 +375,7 @@ final class BeatLibrary {
         refreshFolder()
         if !enabled {
             pendingLongVideo = nil
+            dismissClipboardOffer()
             isDropTargeted = false
         } else if worker == nil, queue.contains(where: { !$0.stage.isFailed }) {
             worker = Task { [weak self] in await self?.drain() }
@@ -584,14 +680,14 @@ final class BeatLibrary {
         toasts.show(.success, title: "Beat renamed", message: "\(cleaned) · \(current.bpm) BPM · \(key.displayName)")
     }
 
-    func delete(_ beat: Beat) {
+    func moveToTrash(_ beat: Beat) {
         Task {
             do {
-                try await CloudFileAccess.delete(beat.fileURL)
+                try await CloudFileAccess.trash(beat.fileURL)
                 beats.removeAll { $0.id == beat.id }
-                toasts.show(.info, title: "Beat deleted", message: beat.title)
+                toasts.show(.info, title: "Beat moved to Trash", message: beat.title)
             } catch {
-                toasts.report(error, title: "Could not delete \(beat.title)")
+                toasts.report(error, title: "Could not move \(beat.title) to Trash")
             }
             refreshFolder()
         }

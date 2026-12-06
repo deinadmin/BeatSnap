@@ -42,6 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Files can arrive via `application(_:open:)` before this point, so paint once now.
         updateBadge()
         showPanel()
+        if let early = linksBeforeLaunch {
+            linksBeforeLaunch = nil
+            if !early.isEmpty { receiveLinks(early) }
+        }
 
         tools.appUpdater = updater
         Task { await tools.updateIfDue() }
@@ -55,10 +59,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// `open -a BeatSnap beat.wav` and Finder's "Open With" land here. Same queue as a drop.
     func application(_ application: NSApplication, open urls: [URL]) {
+        let links = urls.compactMap(BeatSnapURL.link(from:))
+        if !links.isEmpty { receiveLinks(links) }
+
         let audio = urls.filter(\.isAudioFile)
         guard !audio.isEmpty else { return }
         guard license.isLicensed else { showPanel(); return }
         library.importDroppedFiles(audio)
+    }
+
+    // MARK: - beatsnap:// links
+
+    /// Links that arrived while launching, before the license was loaded.
+    private var linksBeforeLaunch: [String]? = []
+    /// The previous link's check, so links are checked one at a time, in arrival order.
+    private var linkSubmission: Task<Void, Never>?
+
+    /// `beatsnap://add?url=…` — the browser extension's way in. The panel stays closed when a
+    /// link is queued (the menubar badge shows it), and opens when there is something to see:
+    /// an error toast, the long-video question, or the license screen.
+    private func receiveLinks(_ links: [String]) {
+        guard linksBeforeLaunch == nil else {
+            linksBeforeLaunch?.append(contentsOf: links)
+            return
+        }
+        guard license.isLicensed else { showPanel(); return }
+        let previous = linkSubmission
+        linkSubmission = Task { [weak self] in
+            await previous?.value
+            for link in links {
+                guard let self else { return }
+                if await self.library.submit(link: link) != .queued { self.showPanel() }
+            }
+        }
     }
 
     // MARK: - Main menu
@@ -340,16 +373,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NotificationCenter.default.post(name: .beatSnapPanelShown, object: nil)
     }
 
-    /// Suggest recognizable media links without offering every copied web page.
+    /// Offer to download a media link waiting on the clipboard.
     private func checkClipboardForLink() {
-        guard let text = NSPasteboard.general.string(forType: .string)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            let link = try? DownloadLink(text), link.canSuggestFromClipboard
-        else { return }
-
-        guard library.urlText.isEmpty else { return }
-        if let id = YouTubeDownloader.youtubeID(from: text), library.isKnown(videoID: id) { return }
-        library.urlText = text
+        let pasteboard = NSPasteboard.general
+        library.offerClipboardLink(pasteboard.string(forType: .string),
+                                   changeCount: pasteboard.changeCount)
     }
 }
 

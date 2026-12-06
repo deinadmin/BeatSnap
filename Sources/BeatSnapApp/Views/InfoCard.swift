@@ -49,16 +49,16 @@ struct InfoCard: View {
 
     var body: some View {
         ZStack {
-            // Same treatment as the drop overlay: blur the interface behind rather than dim
-            // it. A click outside the card closes settings; activation stays up until a
-            // license is entered or trial mode is chosen.
+            // Settings dim the library, which `RootView` blurs; activation and welcome have
+            // nothing behind them to cover. A click outside the card closes settings;
+            // activation stays up until a license is entered or trial mode is chosen.
             Rectangle()
-                .fill(.thinMaterial)
+                .fill(screen == .information ? Design.modalScrim : .clear)
                 .contentShape(Rectangle())
                 .pointerStyle(.default)
                 .onTapGesture { if screen == .information { dismiss() } }
                 .overlay {
-                    // The URL field behind this blur keeps its I-beam cursor rect. This
+                    // The URL field behind this backdrop keeps its I-beam cursor rect. This
                     // layer is the hit target for the backdrop, so the pointer stays the
                     // arrow there; the card is passed through.
                     BackdropArrowCursor(
@@ -72,7 +72,7 @@ struct InfoCard: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("infoBackdrop")) } action: {
                     cursorGeometry.cardFrame = $0
                 }
-                .transition(.scale(scale: 0.94).combined(with: .opacity))
+                .modalCardMotion()
         }
         .coordinateSpace(.named("infoBackdrop"))
         .task(id: screen) {
@@ -122,7 +122,7 @@ struct InfoCard: View {
             .clipped()
         }
         .frame(width: Self.cardWidth)
-        .glassEffect(.regular, in: .rect(cornerRadius: Self.cardCornerRadius))
+        .modalCardSurface(cornerRadius: Self.cardCornerRadius)
         // The glass fills the card, but gaps between sections would otherwise fall through
         // to the dismiss target behind it.
         .contentShape(.rect(cornerRadius: Self.cardCornerRadius))

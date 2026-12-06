@@ -78,14 +78,17 @@ struct CloudDownloadsTests {
         await #expect(throws: (any Error).self) { try await CloudFileAccess.materialize(url) }
     }
 
-    @Test func coordinatedLocalAccessAndDeletion() async throws {
+    @Test func coordinatedLocalAccessAndTrashing() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data("local contents".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         let local = try await CloudFileAccess.materialize(url)
         #expect(try Data(contentsOf: local) == Data("local contents".utf8))
-        try await CloudFileAccess.delete(url)
+        let trashed = try #require(try await CloudFileAccess.trash(url))
+        defer { try? FileManager.default.removeItem(at: trashed) }
         #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(trashed.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" })
+        #expect(try Data(contentsOf: trashed) == Data("local contents".utf8))
     }
 }
 

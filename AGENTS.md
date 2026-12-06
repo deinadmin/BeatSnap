@@ -72,6 +72,22 @@ errors, key 13/16 exact (15/16 including relative/fifth neighbours).
   pipeline. Share links need public access and downloads enabled; folders and private
   account authorization are not supported. Drive confirmation requests are restricted to
   Google's download endpoints and the original file ID.
+- **`beatsnap://add?url=<encoded link>` is a public entry point.** Any web page can open it, so
+  `BeatSnapURL` only extracts the link and `BeatLibrary.submit(link:)` runs it through
+  `DownloadLink` like a pasted link. Links that arrive during launch are held until the license
+  has loaded. A queued link leaves the panel closed; an error or the long-video question opens it.
+  Test it with `open "beatsnap://add?url=…"` against a local `python3 -m http.server`.
+- **Clipboard links are offered, never pasted.** Summoning the panel passes the pasteboard to
+  `BeatLibrary.offerClipboardLink`, which shows `ClipboardOfferDialog` once per pasteboard
+  `changeCount`. The title is looked up before the user answers (yt-dlp for YouTube, the public
+  file page's `og:title` for Drive; direct and Dropbox links use the file name, no request).
+  Accepting reuses that yt-dlp result and counts as the long-video confirmation only if the
+  length was already on screen. It is drawn in the panel because a system alert can't update
+  its text when the title arrives.
+- **Modals share one look and motion.** `Design.modalScrim` plus `Design.modalBlur` on the
+  library (not a material, which washes it out); activation and welcome have a clear backdrop.
+  Overlays use `ModalTransition.overlay`, with `modalCardMotion()` on the card inside, and need
+  an explicit `zIndex` or their exit can play behind the library.
 - **Toasts belong to the library.** `ToastCenter` keeps at most three items in the stack. Normal
   dismissal frees its layout space immediately, retains the outgoing surface for its slide/fade/blur,
   then removes it. Capacity eviction frees that space the same way, then fades, blurs, shrinks, and

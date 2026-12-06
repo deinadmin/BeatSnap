@@ -64,7 +64,7 @@ CONTENTS="$APP/Contents"
 RESOURCES="$CONTENTS/Resources"
 TOOLS="$RESOURCES/tools"
 
-APP_VERSION="${BEATSNAP_VERSION:-1.0.2}"
+APP_VERSION="${BEATSNAP_VERSION:-1.0.4}"
 APP_BUILD="${BEATSNAP_BUILD:-1}"
 
 YTDLP_VERSION="2026.07.04"
@@ -194,6 +194,18 @@ cat > "$CONTENTS/Info.plist" <<PLIST
             <key>LSItemContentTypes</key>
             <array>
                 <string>public.audio</string>
+            </array>
+        </dict>
+    </array>
+    <!-- beatsnap://add?url=<link> queues a link for download and analysis (browser extension). -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.carl.beatsnap.add</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>beatsnap</string>
             </array>
         </dict>
     </array>
